@@ -2,7 +2,7 @@
 
 # HexTrace
 
-**v0.2.0** | Python · Flask · JavaScript
+**v0.2.1** | Python · Flask · JavaScript
 
 HexTrace is a local lab for investigating suspicious sign-ins. Sentinel checks authentication events for patterns. Blackbox shows the exact records that triggered each alert.
 
@@ -45,13 +45,21 @@ SQLite stores timestamps, record IDs, hosts, usernames, addresses and outcomes i
 ## How it works
 
 1. The browser requests a snapshot on load and every 15 seconds while Auto is checked. Closing the page stops polling. Bursts exceeding 500 events between polls can leave gaps.
-2. Flask merges records by mode, timestamp, record ID and host. Sentinel evaluates the latest 1,000 records. Missing users or addresses marked with a dash are excluded. Account domains and logon types are not distinguished.
-3. Blackbox displays the contributing records. Each bar represents an active UTC minute. Click to filter the table. System shows CPU, RAM and usage of the volume holding the database.
+2. Flask merges records by mode, timestamp, record ID and host. Sentinel evaluates the latest 1,000 records. Unknown users and hosts are excluded. Missing addresses qualify only for logon types 2, 7 and 11. Domain and logon type separate queues.
+3. Blackbox displays the contributing records. Each bar represents an active UTC minute. Click to filter the table. Pulse shows CPU, RAM and usage of the volume holding the database.
 
 ## Tests
 
-Run python -m unittest discover -s tests -v from the project folder using the virtual environment. The tests use sample XML and a temporary database. Native Windows collection still needs validation.
+Run python -m unittest discover -s tests -v from the project folder using the virtual environment. The tests use sample XML and a temporary database. Validate the updated collector on Windows.
 
 ## Future work
 
 Investigation notes, longer Blackbox replay, Ghost and Phantasm.
+
+## 0.2.1 update
+
+Stop Flask before applying the update over 0.2.0. Keep your instance folder and .gitignore. Run the tests before starting app.py. Use a hard browser refresh. The first snapshot adds a companion SQLite table and a cleanup trigger. Old records receive context when collected again. Older records outside that batch can lack these details.
+
+Pulse samples logical CPU usage, memory, disk space, system uptime, process count and aggregate network rates. Wait for two samples for rates. The app stores no process list. Closing the tab stops automatic sampling. Simulation uses real host counters.
+
+The local API remains unauthenticated. Use only on a trusted single-user development computer. SQLite data including domains, usernames and addresses remains in plaintext. Do not expose the server or include databases in commits. The display reports excluded records for HT-001. Locally classified sign-ins without an IP share a queue by host, user, domain and logon type. A match warrants investigation and can be a false positive.

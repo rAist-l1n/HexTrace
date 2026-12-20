@@ -1,3 +1,5 @@
+import json
+from modules.pulse import sample
 from contextlib import closing
 from pathlib import Path
 import sqlite3
@@ -11,6 +13,25 @@ app = Flask(__name__)
 app.config.update(DB=Path(app.instance_path) / 'events.sqlite', TRUSTED_HOSTS=['localhost','127.0.0.1'])
 
 
+@app.after_request
+def harden(response):
+    response.headers.update({
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'self'; object-src 'none'; "
+                                   "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    })
+    return response
+
+
+def eligible(row):
+    if row['user'] == '-' or row['host'] == '-':
+        return False
+    return row['source'] != '-' or row.get('logon_type') in ('2', '7', '11')
+
+
 def history(mode, events):
     path = Path(app.config['DB'])
     path.parent.mkdir(exist_ok=True)
@@ -19,13 +40,33 @@ def history(mode, events):
         db.execute("""CREATE TABLE IF NOT EXISTS events(
             mode TEXT, time TEXT, record INTEGER, host TEXT, source TEXT,
             user TEXT, action TEXT, PRIMARY KEY(mode,time,record,host))""")
-        db.executemany("INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?,?)",
-                       [(mode, e['time'].isoformat(), e.get('record', i), e['host'],
-                         e['source'], e['user'], e['action']) for i,e in enumerate(events)])
+        # Side table keeps the seven-column v0.2.0 database usable on rollback.
+        db.execute("""CREATE TABLE IF NOT EXISTS event_details(
+                   mode TEXT, time TEXT, record INTEGER, host TEXT, details TEXT NOT NULL,
+                   PRIMARY KEY(mode,time,record,host))""")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS clean_details AFTER DELETE ON events
+                   BEGIN DELETE FROM event_details WHERE mode=OLD.mode AND time=OLD.time
+                   AND record=OLD.record AND host=OLD.host; END""")
+        keys = ('domain', 'logon_type', 'event_id', 'status', 'substatus')
+        for i, event in enumerate(events):
+            key = mode, event['time'].isoformat(), event.get('record', i), event['host']
+            db.execute("INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?,?)",
+                       (*key, event['source'], event['user'], event['action']))
+            if 'event_id' in event:
+                detail = json.dumps({k: event.get(k, '-') for k in keys})
+                db.execute("""INSERT OR IGNORE INTO event_details
+                           VALUES(?,?,?,?,?)""", (*key, detail))
         db.execute("""DELETE FROM events WHERE rowid IN (SELECT rowid FROM events
                    WHERE mode=? ORDER BY time DESC, record DESC LIMIT -1 OFFSET 10000)""",(mode,))
-        return [dict(r) for r in db.execute("""SELECT * FROM events WHERE mode=?
-            ORDER BY time DESC, record DESC LIMIT 1000""",(mode,))][::-1]
+        rows = db.execute("""SELECT e.*, d.details FROM events e
+            LEFT JOIN event_details d USING(mode,time,record,host) WHERE e.mode=?
+            ORDER BY time DESC, record DESC LIMIT 1000""", (mode,))
+        result = []
+        for row in rows:
+            item = dict(row)
+            item.update(json.loads(item.pop('details') or '{}'))
+            result.append(item)
+        return result[::-1]
 
 
 @app.get('/')
@@ -43,11 +84,12 @@ def data(mode):
     except RuntimeError as error:
         batch, message = [], str(error) + ' Showing cached records only.'
     rows = history(mode,batch)
-    eligible = [dict(e,time=datetime.fromisoformat(e['time'])) for e in rows
-                if e['source'] != '-' and e['user'] != '-']
-    alerts = [[dict(e,time=e['time'].isoformat()) for e in group] for group in detect(eligible)]
-    return dict(events=rows, alerts=alerts, warning=message,
-                metrics=dict(CPU=psutil.cpu_percent(interval=.1), RAM=psutil.virtual_memory().percent,
+    candidates = [dict(e,time=datetime.fromisoformat(e['time'])) for e in rows
+                if eligible(e)]
+    alerts = [[dict(e,time=e['time'].isoformat()) for e in group] for group in detect(candidates)]
+    pulse = sample()
+    return dict(pulse=pulse, excluded=len(rows)-len(candidates), events=rows, alerts=alerts, warning=message,
+                metrics=dict(CPU=round(sum(pulse['cores']) / max(1, len(pulse['cores'])), 1), RAM=psutil.virtual_memory().percent,
                              Disk=psutil.disk_usage(str(Path(app.config['DB']).parent)).percent))
 
 

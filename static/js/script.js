@@ -11,13 +11,13 @@ function navigate(name){
   $('h1').textContent=name
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.title===name))
   const panels={Overview:'stats traffic system sentinel log', Sentinel:'sentinel log',
-                Blackbox:'sentinel blackbox log', System:'system'}
+                Blackbox:'sentinel blackbox log', Pulse:'system pulse'}
   document.querySelectorAll('section,#stats').forEach(n=>n.hidden=!panels[name].split(' ').includes(n.id))
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>navigate(b.title))
 $('#fold').onclick=()=>$('aside').classList.toggle('mini')
 navigate('Overview')
-const fields=e=>[e.time.replace('T',' '),e.host,e.user,e.source,e.action]
+const fields=e=>[e.time.replace('T',' '),e.host,e.user,e.source,e.action,e.event_id||"-",e.domain||"-",e.logon_type||"-",e.status||"-",e.substatus||"-"]
 function table(){
   const query=$('[type=search]').value.toLowerCase()
   const rows=data.events.filter(e=>fields(e).join(' ').toLowerCase().includes(query))
@@ -26,7 +26,7 @@ function table(){
   rows.reverse().forEach(e=>{
     const row=add($('tbody'),'tr')
     fields(e).forEach(v=>add(row,'td',v))
-    if(e.action==='Login failed') row.lastChild.className='warn'
+    if(e.action==='Login failed') row.children[4].className='warn'
   })
 }
 $('[type=search]').oninput=()=>{if(data)table()}
@@ -43,10 +43,24 @@ function render(){
   }
   const stats={Events:events.length,Failures:failures,Hosts:new Set(events.map(e=>e.host)).size,Alerts:alerts.length}
   Object.entries(stats).forEach(([k,v])=>add(add($('#stats'),'article',k),'b',v))
+  const {cores,uptime,rates,processes}=data.pulse
+  const duration=Math.floor(uptime/86400)+'d '+Math.floor(uptime%86400/3600)+'h '+Math.floor(uptime%3600/60)+'m'
+  $('#health').textContent='SQLite connected   /   '+$('select').selectedOptions[0].text+
+    (data.warning?' · CACHED':'')+'   /   Uptime '+duration+'   /   '+data.excluded+' excluded from HT-001'
+  function meter(parent,label,v){
+    const box=add(parent,'div')
+    add(box,'span',label)
+    add(box,'strong',v+'%')
+    const track=add(box,'div')
+    track.className='track'
+    track.setAttribute('aria-label',label+' '+v+'%')
+    add(track,'div').style.width=v+'%'
+  }
+  cores.forEach((v,i)=>meter($('#cores'),'CPU '+String(i).padStart(2,'0'),v))
+  const counts={Processes:processes,Uptime:duration,Receive:rates?rates[0]+' KiB/s':'Sampling…',Send:rates?rates[1]+' KiB/s':'Sampling…'}
+  Object.entries(counts).forEach(([k,v])=>add(add($('#counters'),'article',k),'b',v))
   Object.entries(metrics).forEach(([k,v])=>{
-    add($('#meters'),'div',k+' · '+v+'%')
-    const meter=add($('#meters'),'progress')
-    meter.max=100; meter.value=v
+    meter($('#meters'),k,v)
   })
   const peak=Math.max(1,...Array.from(bins.values(),a=>a[0]+a[1]))
   for(const [key,[ok,bad]] of bins){
@@ -65,8 +79,9 @@ function render(){
   alerts.slice().reverse().forEach(group=>{
     const end=group.at(-1), id=end.time+'-'+end.record
     const row=add($('#alerts'),'div')
-    add(row,'em','HIGH · HT-001  ')
-    row.append(end.user+' on '+end.host+' · '+(group.length-1)+' failures followed by success · '+end.time+' UTC')
+    row.className='incident'
+    add(row,'em','HIGH · HT-001 ')
+    row.append(end.user+(end.source==='-'?' (local context, IP unavailable)':'')+' on '+end.host+' · '+(group.length-1)+' failures followed by success · '+end.time+' UTC')
     add(row,'button','Investigate').onclick=()=>{
       selected=id; navigate('Blackbox'); trace(); $('#blackbox').scrollIntoView()
     }
@@ -79,7 +94,7 @@ function render(){
   table()
 }
 function clearPanels(){
-  for(const s of ['#stats','#meters','#bars','#detail','#alerts','#trace','tbody','#count'])$(s).replaceChildren()
+  for(const s of ['#cores','#counters','#health','#stats','#meters','#bars','#detail','#alerts','#trace','tbody','#count'])$(s).replaceChildren()
 }
 async function refresh(){
   const token=++serial
@@ -92,7 +107,7 @@ async function refresh(){
     $('#status').className=data.warning?'warn':''
     $('#status').textContent=data.warning||'Updated '+new Date().toLocaleTimeString()+' · Latest 1,000 events maximum'
   }catch{
-    if(token===serial)$('#status').textContent='Refresh failed. Displayed data may be stale.'
+    if(token===serial){$('#status').textContent='Refresh failed. Displayed data may be stale.';$('#health').textContent='Connection unavailable'}
   }
 }
 $('select').onchange=()=>{selected=data=null;clearPanels();$('[type=search]').value='';refresh()}

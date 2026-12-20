@@ -45,3 +45,39 @@ class ConsoleTests(unittest.TestCase):
 
     def test_header(self):
         self.assertEqual(self.client.post('/api/live').status_code,400)
+
+    def test_local_logon(self):
+        from modules.sentinel import scenario
+        rows = scenario()[21:27]
+        for i, row in enumerate(rows):
+            row.update(source='-', record=i, domain='LAB', logon_type='2',
+                       event_id='4624' if i == 5 else '4625')
+        with patch('app.collect', return_value=rows):
+            r = self.fetch('live')
+            self.assertEqual(len(r['alerts']), 1)
+            self.assertEqual(r['excluded'], 0)
+            self.assertEqual(self.fetch('live')['events'][0]['domain'], 'LAB')
+
+    def test_unknown_source(self):
+        from app import eligible
+        row = dict(user='alex', host='lab', source='-')
+        self.assertFalse(eligible(row))
+        self.assertFalse(eligible(dict(row, logon_type='3')))
+        self.assertTrue(eligible(dict(row, logon_type='7')))
+
+    def test_headers(self):
+        h = self.client.get('/').headers
+        self.assertEqual(h['Cache-Control'], 'no-store')
+        self.assertIn("frame-ancestors 'none'", h['Content-Security-Policy'])
+
+    def test_windows_metadata(self):
+        xml = XML.replace('</EventData>', '<Data Name="LogonType">11</Data></EventData>')
+        row = parse(xml)[0]
+        self.assertEqual(row['event_id'], '4625')
+        self.assertEqual(row['logon_type'], '11')
+
+    def test_pulse(self):
+        p = self.fetch('demo')['pulse']
+        self.assertTrue(p['cores'])
+        self.assertGreater(p['processes'], 0)
+        self.assertGreater(p['uptime'], 0)
