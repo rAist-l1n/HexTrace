@@ -22,7 +22,8 @@ def detect(events):
     recent = defaultdict(deque)
     alerts = []
     for event in sorted(events, key=lambda e: e["time"]):
-        key = event["source"], event["host"], event["user"]
+        key = (event["source"], event["host"], event["user"],
+               event.get("domain", "-"), event.get("logon_type", "-"))
         failures = recent[key]
         while failures and event["time"] - failures[0]["time"] > timedelta(seconds=60):
             failures.popleft()

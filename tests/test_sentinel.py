@@ -18,3 +18,9 @@ class DetectionTests(unittest.TestCase):
         self.assertTrue(detect(rows))
         rows[21]["time"] -= timedelta(seconds=1)
         self.assertFalse(detect(rows))
+
+    def test_context_separation(self):
+        for field in ('domain', 'logon_type'):
+            rows = scenario()[21:27]
+            rows[0][field] = 'other'
+            self.assertFalse(detect(rows))

@@ -1,41 +1,24 @@
-<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HexTrace | Sentinel</title>
-<link rel="stylesheet" href="/static/css/style.css">
-<script defer src="/static/js/script.js"></script>
-<aside>
-<img src="/static/images/hextrace.png" alt="HexTrace">
-<nav><a href="#overview">01 &nbsp; Overview</a><a href="#alerts">02 &nbsp; Investigations</a><a href="#events">03 &nbsp; Event log</a></nav>
-<small>v0.1.0 / AWAKENING</small>
-</aside>
-<main id="overview">
-<header><span>HEXTRACE &nbsp; / &nbsp; SENTINEL</span><strong>● SIMULATED DATA</strong></header>
-<h1>Security overview</h1>
-<p>Authentication activity &nbsp; / &nbsp; 20 Dec 2026 · 08:00–08:05 UTC</p>
-<section>
-{% for name,value in [('Events',events|length),('Failed logins',failures),('Alerts', alerts|length),('Hosts',hosts)] %}
-<article>{{name}}<b>{{value}}</b></article>
-{% endfor %}
-</section>
-<h2 id="alerts">Investigations</h2>
-{% for chain in alerts %}
-{% set last = chain[-1] %}
-<details>
-<summary><strong>HIGH</strong> &nbsp; Successful login after {{chain|length - 1}} failures <em>Investigate ↕</em></summary>
-<div class="case">
-<strong>BLACKBOX / EVIDENCE TIMELINE</strong>
-<p>{{last.user}} @ {{last.host}} &nbsp; · &nbsp; Source {{last.source}}</p>
-{% for e in chain %}<pre>{{e.time.strftime('%H:%M:%S')}} UTC   {{e.action}}</pre>{% endfor %}
-<p>Rule HT-001 flags a success after at least five failed logins within 60 seconds for the same user, host and source. Confirm the sign-in with the account owner before concluding the account was compromised.</p>
-</div></details>
-{% endfor %}
-<h2 id="events">Event log <small id="count"></small></h2>
-<input aria-label="Filter events" placeholder="Filter by host, user, IP or action…" type="search">
-<div class="scroll"><table>
-<thead><tr><th>Time (UTC)</th><th>Host</th><th>User</th><th>Source IP</th><th>Event</th></tr></thead>
-<tbody>{% for e in events|reverse %}
-<tr><td>{{e.time.strftime('%H:%M:%S')}}</td><td>{{e.host}}</td><td>{{e.user}}</td><td>{{e.source}}</td><td class="{{e.action.split()[-1]}}">{{e.action}}</td></tr>
-{% endfor %}</tbody>
-</table></div></main></html>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HexTrace • Security console</title><link rel="stylesheet" href="/static/css/style.css">
+<aside><button id="fold" aria-label="Toggle navigation">☰</button><strong><img src="/static/images/hextrace.png" alt="">HexTrace</strong>
+<nav>
+<button title="Overview">⌂ <span>Overview</span></button>
+<button title="Sentinel">◉ <span>Sentinel</span></button>
+<button title="Blackbox">▣ <span>Blackbox</span></button>
+<button title="Pulse">▥ <span>Pulse</span></button>
+</nav></aside>
+<main>
+<header><div><small>HEXTRACE &nbsp; / &nbsp; 0.2.1</small><h1>Overview</h1></div>
+<select aria-label="Event source"><option value="demo">Simulation</option><option value="live">Live · Windows</option></select>
+<label><input type="checkbox" checked> Auto · 15s</label><button id="refresh">↻ Refresh</button></header>
+<p id="status" role="status"></p>
+<div id="stats"></div>
+<div class="grid">
+<section id="traffic"><h2>Authentication activity</h2><p>UTC minute · Success / <em>Failure</em></p><div id="bars"></div><p id="detail"></p></section>
+<section id="system"><h2>Pulse / host</h2><p>Current machine · All modes</p><div id="meters"></div></section></div>
+<section id="pulse"><h2>Logical processor activity</h2><div id="cores"></div>
+<h2>Host counters</h2><div id="counters"></div><p>Network rates average all interfaces since the last sample. Wait for the next refresh after startup.</p></section>
+<section id="sentinel"><h2>Sentinel alerts</h2><div id="alerts"></div></section>
+<section id="blackbox"><h2>Blackbox timeline</h2><div id="trace"></div></section>
+<section id="log"><input type="search" placeholder="Search events…" aria-label="Search events"><h2>Event log</h2><p id="count"></p><div class="scroll"><table><thead><tr><th>Time (UTC)<th>Host<th>User<th>Source<th>Outcome<th>Event ID<th>Domain<th>Logon type<th>Status<th>Substatus</thead><tbody></tbody></table></div></section>
+<footer id="health">Waiting for first snapshot…</footer></main><script src="/static/js/script.js"></script></html>
