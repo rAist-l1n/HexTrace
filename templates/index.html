@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexTrace | Sentinel</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<script defer src="/static/js/script.js"></script>
+<aside>
+<img src="/static/images/hextrace.png" alt="HexTrace">
+<nav><a href="#overview">01 &nbsp; Overview</a><a href="#alerts">02 &nbsp; Investigations</a><a href="#events">03 &nbsp; Event log</a></nav>
+<small>v0.1.0 / AWAKENING</small>
+</aside>
+<main id="overview">
+<header><span>HEXTRACE &nbsp; / &nbsp; SENTINEL</span><strong>● SIMULATED DATA</strong></header>
+<h1>Security overview</h1>
+<p>Authentication activity &nbsp; / &nbsp; 20 Dec 2026 · 08:00–08:05 UTC</p>
+<section>
+{% for name,value in [('Events',events|length),('Failed logins',failures),('Alerts', alerts|length),('Hosts',hosts)] %}
+<article>{{name}}<b>{{value}}</b></article>
+{% endfor %}
+</section>
+<h2 id="alerts">Investigations</h2>
+{% for chain in alerts %}
+{% set last = chain[-1] %}
+<details>
+<summary><strong>HIGH</strong> &nbsp; Successful login after {{chain|length - 1}} failures <em>Investigate ↕</em></summary>
+<div class="case">
+<strong>BLACKBOX / EVIDENCE TIMELINE</strong>
+<p>{{last.user}} @ {{last.host}} &nbsp; · &nbsp; Source {{last.source}}</p>
+{% for e in chain %}<pre>{{e.time.strftime('%H:%M:%S')}} UTC   {{e.action}}</pre>{% endfor %}
+<p>Rule HT-001 flags a success after at least five failed logins within 60 seconds for the same user, host and source. Confirm the sign-in with the account owner before concluding the account was compromised.</p>
+</div></details>
+{% endfor %}
+<h2 id="events">Event log <small id="count"></small></h2>
+<input aria-label="Filter events" placeholder="Filter by host, user, IP or action…" type="search">
+<div class="scroll"><table>
+<thead><tr><th>Time (UTC)</th><th>Host</th><th>User</th><th>Source IP</th><th>Event</th></tr></thead>
+<tbody>{% for e in events|reverse %}
+<tr><td>{{e.time.strftime('%H:%M:%S')}}</td><td>{{e.host}}</td><td>{{e.user}}</td><td>{{e.source}}</td><td class="{{e.action.split()[-1]}}">{{e.action}}</td></tr>
+{% endfor %}</tbody>
+</table></div></main></html>
