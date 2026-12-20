@@ -2,11 +2,11 @@
 
 # HexTrace
 
-**v0.1.0 · Awakening** | Python · Flask · JavaScript | MIT
+**v0.2.0** | Python · Flask · JavaScript
 
 HexTrace is a local lab for investigating suspicious sign-ins. Sentinel checks authentication events for patterns. Blackbox shows the exact records that triggered each alert.
 
-The demo uses 30 synthetic events across four hosts. It runs in memory and does not read your computer’s logs or store investigation data.
+The demo uses 30 synthetic events across four hosts. Simulation is the default. Live mode reads local Windows sign-ins. Both modes show real system usage.
 
 ![Security overview showing seven failed logins and one high-severity alert](docs/overview.webp)
 
@@ -26,7 +26,7 @@ The rule includes failures exactly 60 seconds old. It can flag a legitimate user
 
 ## Run locally
 
-From the cloned repository in PowerShell, with Python installed (tested on Windows with Python 3.13.3), run the following commands.
+Open PowerShell in the extracted folder containing app.py. Use Python 3.11 or newer.
 
 ```powershell
 python -m venv .venv
@@ -36,34 +36,22 @@ python -m venv .venv
 
 Open [the dashboard](http://127.0.0.1:5000). Press Ctrl+C to stop Flask.
 
-## How the dashboard works
+## Live mode and privacy
 
-```mermaid
-flowchart TD
-    A[Synthetic events] --> B[Sentinel rule HT-001]
-    A --> C[Flask dashboard]
-    B --> D[Matching evidence]
-    D --> C
-    C --> E[Searchable event log]
-    C --> F[Blackbox timeline]
-```
+Choose Live · Windows only on an authorized machine. Each refresh runs a read-only PowerShell query for the newest 500 Security events matching 4624 or 4625. Check the Security log in Event Viewer for the same time, account and host. An access error displays a warning with cached records. The app never requests elevation. Keep Flask on loopback. Anyone with local access to the dashboard can view the logs.
 
-[Sentinel](modules/sentinel.py) generates and evaluates the sample records on each request. [Flask](app.py) passes the results to the [dashboard template](templates/index.html). [JavaScript](static/js/script.js) filters rows locally.
+SQLite stores timestamps, record IDs, hosts, usernames, addresses and outcomes in instance/events.sqlite in plaintext. Each mode keeps up to 10,000 records. To clear both histories, stop Flask and remove that database. Keep it out of Git and shared archives.
+
+## How it works
+
+1. The browser requests a snapshot on load and every 15 seconds while Auto is checked. Closing the page stops polling. Bursts exceeding 500 events between polls can leave gaps.
+2. Flask merges records by mode, timestamp, record ID and host. Sentinel evaluates the latest 1,000 records. Missing users or addresses marked with a dash are excluded. Account domains and logon types are not distinguished.
+3. Blackbox displays the contributing records. Each bar represents an active UTC minute. Click to filter the table. System shows CPU, RAM and usage of the volume holding the database.
 
 ## Tests
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
+Run python -m unittest discover -s tests -v from the project folder using the virtual environment. The tests use sample XML and a temporary database. Native Windows collection still needs validation.
 
-The [three tests](tests/test_sentinel.py) check the six-event timeline, separation between users and the difference between 60 and 61 seconds.
+## Future work
 
-## Roadmap
-
-- [ ] Store event history in SQLite.
-- [ ] Import Windows authentication events with a separate demo mode.
-- [ ] Add activity charts and investigation notes.
-
-## License
-
-[MIT](LICENSE)
+Investigation notes, longer Blackbox replay, Ghost and Phantasm.
