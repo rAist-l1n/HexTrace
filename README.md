@@ -2,27 +2,31 @@
 
 # HexTrace
 
-**v0.2.1** | Python · Flask · JavaScript
+**Windows sign-in investigation and process monitoring**
+Python · Flask · SQLite · JavaScript · psutil
 
-HexTrace is a local lab for investigating suspicious sign-ins. Sentinel checks authentication events for patterns. Blackbox shows the exact records that triggered each alert.
+Five failed sign-ins cross a minute boundary. A sixth attempt succeeds. Would your detection rule catch it?
 
-The demo uses 30 synthetic events across four hosts. Simulation is the default. Live mode reads local Windows sign-ins. Both modes show real system usage.
+HexTrace correlates Windows sign-ins in a rolling 60-second window and shows exactly which records triggered an alert. Run the built-in case without Security log access, then inspect live processes on your own machine.
 
-![Security overview showing seven failed logins and one high-severity alert](docs/overview.webp)
+[Read the sample investigation](docs/HT-001.md) · [Run locally](#run-locally) · [Review the tests](tests/)
 
-## Investigate a sign-in
+![Simulation overview with seven failures and one alert](docs/overview.webp)
 
-1. Open **Investigate** on the high-severity alert. Five failed attempts for `alex` on `vault-01` begin at 08:03:30 UTC. A successful login follows at 08:04:20 from the same address, `192.0.2.45`.
-2. Search the event log for `vault-01` to isolate those six records. The table shows newest first. The evidence timeline reads oldest first.
-3. Replace the search with `succeeded`. The table shows 23 of 30 records. The timeline still includes the failures because filtering only changes the table.
+## Try the case
 
-![Blackbox timeline and the filtered event log](docs/investigation.webp)
+1. Start in **Simulation**. Expect 30 sign-ins, four hosts, seven failures and one alert.
+2. Click **Investigate**. Blackbox shows five failures and a success for `alex` on `vault-01` over 50 seconds.
+3. Search for `vault-01`. The log lists the newest record first. The timeline keeps the evidence in chronological order.
+4. Open **Pulse** and choose **Show processes**. Search by name, owner or ID. Click a column to sort. Process details are real even in Simulation. Hide them before sharing screenshots.
 
-## Detection rule HT-001
+## Design decisions
 
-Sentinel sorts records by time and keeps a queue of failures for each combination of source IP, host and username. At each event it discards failures older than 60 seconds. A successful login with at least five remaining failures triggers a high-severity alert. Every success resets that queue.
-
-The rule includes failures exactly 60 seconds old. It can flag a legitimate user retrying a password and miss attempts spread across multiple addresses. Verify the sign-in with the account owner before concluding that the account was compromised.
+| Component | Decision and tradeoff |
+|---|---|
+| [Sentinel](modules/sentinel.py) | Keep a queue per source, host, user, domain and logon type. Count failures up to 60 seconds old, including the boundary. Every success clears its queue. Attempts spread across sources can escape this rule. |
+| [Blackbox](static/js/script.js) | Rebuild evidence from stored events. Filtering the table leaves the alert intact. Older alerts can disappear as records leave the analysis window. |
+| [Pulse](modules/processes.py) | Pair each PID with its creation time to handle PID reuse. Estimate CPU as a share of total capacity from two samples. A new process shows “Sampling…” until a second reading. Process lists stay out of SQLite. |
 
 ## Run locally
 
@@ -48,18 +52,18 @@ SQLite stores timestamps, record IDs, hosts, usernames, addresses and outcomes i
 2. Flask merges records by mode, timestamp, record ID and host. Sentinel evaluates the latest 1,000 records. Unknown users and hosts are excluded. Missing addresses qualify only for logon types 2, 7 and 11. Domain and logon type separate queues.
 3. Blackbox displays the contributing records. Each bar represents an active UTC minute. Click to filter the table. Pulse shows CPU, RAM and usage of the volume holding the database.
 
-## Tests
+## Verify the build
 
-Run python -m unittest discover -s tests -v from the project folder using the virtual environment. The tests use sample XML and a temporary database. Validate the updated collector on Windows.
+From the project root in PowerShell, run
 
-## Future work
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-Investigation notes, longer Blackbox replay, Ghost and Phantasm.
+The [Windows test workflow](.github/workflows/tests.yml) runs the same suite on pushes to development and main and on pull requests into main. The tests cover the sample investigation, time boundaries, cached events, permission failures and PID reuse. Synthetic XML and mocked Windows reads leave live Security log access as a separate manual check.
 
-## 0.2.1 update
+## Deployment limits
 
-Stop Flask before applying the update over 0.2.0. Keep your instance folder and .gitignore. Run the tests before starting app.py. Use a hard browser refresh. The first snapshot adds a companion SQLite table and a cleanup trigger. Old records receive context when collected again. Older records outside that batch can lack these details.
+This is a single-user lab. The API has no user authentication. Keep it on loopback. Process inspection is read-only and excludes command lines and environment variables. The process table reflects the current machine and cannot reconstruct historical process activity.
 
-Pulse samples logical CPU usage, memory, disk space, system uptime, process count and aggregate network rates. Wait for two samples for rates. The app stores no process list. Closing the tab stops automatic sampling. Simulation uses real host counters.
-
-The local API remains unauthenticated. Use only on a trusted single-user development computer. SQLite data including domains, usernames and addresses remains in plaintext. Do not expose the server or include databases in commits. The display reports excluded records for HT-001. Locally classified sign-ins without an IP share a queue by host, user, domain and logon type. A match warrants investigation and can be a false positive.
+**Next investigation feature** · Save an alert with its supporting records so an analyst can reopen the case after the analysis window moves.

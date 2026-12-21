@@ -1,3 +1,4 @@
+from modules.processes import snapshot
 import json
 from modules.pulse import sample
 from contextlib import closing
@@ -72,6 +73,13 @@ def history(mode, events):
 @app.get('/')
 def home():
     return render_template('index.html')
+
+
+@app.post('/api/processes')
+def processes():
+    if request.headers.get('X-HexTrace') != 'local':
+        abort(400)
+    return dict(rows=snapshot())
 
 
 @app.post('/api/<mode>')
